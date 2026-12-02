@@ -63,7 +63,7 @@ function leadRefHtml(leadRef, osAdded) {
   return `
     <p style="font-family:Arial,sans-serif;font-size:12px;color:#6b7480;border-top:1px solid #e2e6ea;padding-top:10px;margin-top:20px;">
       Lead reference: ${escapeHtml(leadRef)}<br>
-      ${osAdded ? 'Already added to Prospecting in your operating system.' : 'Not yet in your operating system; the daily import will add it.'}
+      ${osAdded ? 'Already added to Prospecting in your operating system.' : 'Your operating system was asleep; it is being added in the background within about five minutes.'}
     </p>`;
 }
 
@@ -128,7 +128,9 @@ function assessmentResultsEmail(payload) {
     <p style="margin-top:28px;">In partnership,<br>Franklin D. Parham<br>Founder and Principal<br>Frankly Inspired and Associates, LLC</p>
   `);
   return {
-    subject: `Your ${toolName} Results`,
+    subject: payload.tool === 'self-assessment' && payload.gap
+      ? `Your free check-up results: ${payload.gap} breaks first`
+      : `Your ${toolName} Results`,
     html,
   };
 }

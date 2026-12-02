@@ -41,7 +41,7 @@ const {
 const { generateAssessmentNarrative, answerQuestion } = require('./aiNarrative');
 const { getContent, setContent, countPage, pageCounts, purgeOld, exportAll, logLead, recentLeads, recentResponseCounts, durabilityRows, addFeedback, logAssessmentResponse, getBenchmarks, KNOWN_TOOLS, countResponses, addReminder, dueReminders, deleteReminder, saveProgress, getProgress, updateProgress, endProgress, dueProgress, markProgressReminded, checkupInsights, addLegacyToResponse } = require('./db');
 const { makeScoreRef, verifyScoreRef } = require('./scoreRef');
-const { pushFeedback, pushProspect, getGivingLandscape, osConfigured } = require('./osClient');
+const { pushFeedback, pushProspect, pushProspectLater, getGivingLandscape, osConfigured } = require('./osClient');
 const { mapToHealthIndex, formatHealthIndex } = require('./healthIndex');
 const { searchOrgs, orgSnapshot, fmtEin } = require('./org990');
 const crypto = require('crypto');
@@ -137,7 +137,7 @@ function cleanLegacy(l) {
 const cleanText = (v, n) => (typeof v === 'string' ? v.replace(/[\r\n\t]+/g, ' ').trim().slice(0, n) : '');
 
 const TOOL_DISPLAY_NAMES = {
-  'self-assessment': 'Sustainability Self-Assessment',
+  'self-assessment': 'Free Check-up',
   'revenue-growth': 'Revenue & Growth',
   leadership: 'Leadership & Operations',
   sustainability: 'Sustainability Strategy',
@@ -276,7 +276,7 @@ app.post('/api/contact', async (req, res) => {
   const interest = supportArea.map((a) => SUPPORT_AREA_TO_INTEREST[a]).find(Boolean) || '';
   const orgStage = STAGE_LABELS[body.stage] ? body.stage
     : (scoreContext && STAGE_FROM_SCORE[String(scoreContext.stage || '').toUpperCase()]) || '';
-  const osAdded = await pushProspect({
+  const prospect = {
     name: String(fields.name).trim(),
     org: String(fields.organization || '').trim(),
     source: 'website contact form',
@@ -285,7 +285,11 @@ app.post('/api/contact', async (req, res) => {
     interest,
     orgStage,
     trigger: TRIGGER_LABELS[body.trigger] ? body.trigger : '',
-  });
+  };
+  const osAdded = await pushProspect(prospect);
+  // The operations app sleeps when idle; if it did not answer in time, keep
+  // trying in the background (it skips leads it already has).
+  if (!osAdded) pushProspectLater(prospect);
   logLead({ ref: leadRef, kind: 'contact', pushed: osAdded });
   textLead({ kind: 'New contact form', name: fields.name, org: fields.organization, detail: fields.timeline ? `Timeline: ${fields.timeline}.` : '' });
 
@@ -407,10 +411,14 @@ app.post('/api/subscribe', async (req, res) => {
   const org = String(body.organization || '').trim().slice(0, 160);
   const page = String(body.page || '').replace(/[^\w\-/.]/g, '').slice(0, 120) || '/';
   const leadRef = 'web-popup-' + crypto.randomUUID();
-  const osAdded = await pushProspect({
+  const prospect = {
     name, org, source: 'website pop-up', sourceRef: leadRef,
     notes: [`Email: ${email}`, org && `Organization: ${org}`, `Signed up for field notes from the website pop-up on ${page}`].filter(Boolean).join('\n'),
-  });
+  };
+  const osAdded = await pushProspect(prospect);
+  // The operations app sleeps when idle; if it did not answer in time, keep
+  // trying in the background (it skips leads it already has).
+  if (!osAdded) pushProspectLater(prospect);
   logLead({ ref: leadRef, kind: 'popup', pushed: osAdded });
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   try {
@@ -944,7 +952,7 @@ app.post('/api/assessment-lead', async (req, res) => {
     'By area: ' + payload.pillarScores.map(p => `${p.label} ${Math.round(p.pct)}%`).join(', '),
     formatHealthIndex(healthIndex),
   ].filter(Boolean).join('\n');
-  const osAdded = await pushProspect({
+  const prospect = {
     name: payload.name || String(body.email).trim(),
     org: payload.org ? payload.org.name : payload.orgName,
     source: 'assessment tool',
@@ -957,7 +965,11 @@ app.post('/api/assessment-lead', async (req, res) => {
     trigger: TRIGGER_LABELS[body.trigger] ? body.trigger : '',
     selfScores: selfScoresFrom(healthIndex),
     link: payload.org ? `https://projects.propublica.org/nonprofits/organizations/${payload.org.ein.replace('-', '')}` : '',
-  });
+  };
+  const osAdded = await pushProspect(prospect);
+  // The operations app sleeps when idle; if it did not answer in time, keep
+  // trying in the background (it skips leads it already has).
+  if (!osAdded) pushProspectLater(prospect);
   logLead({ ref: leadRef, kind: 'tool', pushed: osAdded });
   textLead({ kind: 'Check-up finished', name: payload.name || String(body.email).trim(), org: payload.org ? payload.org.name : payload.orgName, detail: [payload.path && `${payload.path} path`, payload.gap && `gap: ${payload.gap}`, payload.recommendation && `shown: ${payload.recommendation}`].filter(Boolean).join(', ') });
 
