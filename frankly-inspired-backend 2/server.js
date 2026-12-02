@@ -39,7 +39,7 @@ const {
   progressReminderEmail,
 } = require('./emailTemplates');
 const { generateAssessmentNarrative, answerQuestion } = require('./aiNarrative');
-const { getContent, setContent, countPage, pageCounts, purgeOld, exportAll, logLead, recentLeads, recentResponseCounts, durabilityRows, addFeedback, logAssessmentResponse, getBenchmarks, KNOWN_TOOLS, countResponses, addReminder, dueReminders, deleteReminder, saveProgress, getProgress, updateProgress, endProgress, dueProgress, markProgressReminded, checkupInsights } = require('./db');
+const { getContent, setContent, countPage, pageCounts, purgeOld, exportAll, logLead, recentLeads, recentResponseCounts, durabilityRows, addFeedback, logAssessmentResponse, getBenchmarks, KNOWN_TOOLS, countResponses, addReminder, dueReminders, deleteReminder, saveProgress, getProgress, updateProgress, endProgress, dueProgress, markProgressReminded, checkupInsights, addLegacyToResponse } = require('./db');
 const { makeScoreRef, verifyScoreRef } = require('./scoreRef');
 const { pushFeedback, pushProspect, getGivingLandscape, osConfigured } = require('./osClient');
 const { mapToHealthIndex, formatHealthIndex } = require('./healthIndex');
@@ -846,6 +846,15 @@ app.get('/api/checkup-progress/:token/stop', async (req, res) => {
   const t = String(req.params.token || '');
   const done = PROGRESS_TOKEN.test(t) ? await endProgress(t, { completed: false }).catch(() => false) : false;
   res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reminders stopped</title><body style="font-family:Arial,sans-serif;max-width:520px;margin:60px auto;padding:0 16px;color:#1f2933"><h1 style="font-size:20px;color:#0f1f3d">${done ? 'Reminders stopped' : 'Nothing to stop'}</h1><p>${done ? 'You won\'t get any more reminders about your check-up, and your saved answers and email address have been deleted.' : 'This check-up was already finished or its reminders were already stopped.'}</p><p><a href="${SITE_URL}/assessment">Start the free check-up again</a></p></body>`);
+});
+/* POST /api/checkup-legacy: Legacy Readiness answered after the results. */
+/* Adds the markers to that check-up's anonymous row (no name, no email).  */
+app.post('/api/checkup-legacy', async (req, res) => {
+  const body = req.body || {};
+  const c = checkupResult({ ref: body.ref, legacy: body.legacy });
+  if (!c.ref || !c.legacy) return res.status(400).json({ ok: false, error: 'ref and legacy.markers are required' });
+  const updated = await addLegacyToResponse(c.ref, c.legacy);
+  res.json({ ok: true, updated });
 });
 /* POST /api/admin/send-progress-reminders: weekly "finish your check-up" */
 /* emails, a day after saving and then every seven days, until the visitor */

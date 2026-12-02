@@ -214,6 +214,30 @@ async function logAssessmentResponse({ tool, scorePct, band, pillarScores, scale
 }
 
 /**
+ * Legacy Readiness added after the results (the check-up asks it last, as an
+ * optional step). Fills in the same anonymous row, found by its check-up
+ * reference: only once, and only within a day of the check-up.
+ */
+async function addLegacyToResponse(ref, legacy) {
+  if (!pool || !ref || !legacy) return false;
+  try {
+    if (ready) await withTimeout(ready, 6000, 'DB init');
+    const r = await withTimeout(
+      pool.query(
+        "UPDATE assessment_responses SET legacy_met = $2, legacy_markers = $3 WHERE ref = $1 AND legacy_met IS NULL AND created_at > now() - interval '1 day'",
+        [ref, legacy.met, JSON.stringify(legacy.markers)]
+      ),
+      6000,
+      'add legacy'
+    );
+    return r.rowCount > 0;
+  } catch (err) {
+    console.error('Could not add legacy to response:', err.message);
+    return false;
+  }
+}
+
+/**
  * Aggregate benchmark stats across every response logged so far for ONE
  * tool: overall average score, response count, and the average for each
  * dimension/pillar (matched by label). Returns null if persistence isn't
@@ -519,4 +543,5 @@ async function checkupInsights(hours) {
   };
 }
 
-module.exports = { saveProgress, getProgress, updateProgress, endProgress, dueProgress, markProgressReminded, checkupInsights, getContent, setContent, countPage, pageCounts, purgeOld, exportAll, logLead, recentLeads, recentResponseCounts, durabilityRows, addFeedback, logAssessmentResponse, getBenchmarks, KNOWN_TOOLS, countResponses, addReminder, dueReminders, deleteReminder };
+module.exports = {
+  addLegacyToResponse, saveProgress, getProgress, updateProgress, endProgress, dueProgress, markProgressReminded, checkupInsights, getContent, setContent, countPage, pageCounts, purgeOld, exportAll, logLead, recentLeads, recentResponseCounts, durabilityRows, addFeedback, logAssessmentResponse, getBenchmarks, KNOWN_TOOLS, countResponses, addReminder, dueReminders, deleteReminder };
