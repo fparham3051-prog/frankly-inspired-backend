@@ -24,10 +24,10 @@ function osConfigured() {
  * @param {{name:string, org?:string, source:string, notes?:string, link?:string, sourceRef:string, interest?:string, orgStage?:string}} lead
  * @returns {Promise<boolean>} true if the app confirmed it (created or already present)
  */
-async function pushProspect(lead) {
+async function pushProspect(lead, timeoutMs = 8000) {
   if (!osConfigured()) return false;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(OS_API_URL + '/api/admin/prospects', {
       method: 'POST',
@@ -115,5 +115,20 @@ async function getGivingLandscape(limit = 6) {
   }
 }
 
+/** Retries a lead the operations app did not take in time (it sleeps when
+ *  idle and can take a minute to wake). Runs after the visitor has their
+ *  answer: twice more, a minute and then five minutes later, with a longer
+ *  wait each time. The daily Gmail import stays as the last backstop. */
+function pushProspectLater(lead, delays = [60000, 300000]) {
+  if (!osConfigured()) return;
+  const [wait, ...rest] = delays;
+  if (wait == null) return;
+  setTimeout(async () => {
+    const ok = await pushProspect(lead, 90000);
+    if (ok) console.log('pushProspect: added on retry', lead.sourceRef);
+    else pushProspectLater(lead, rest);
+  }, wait).unref?.();
+}
+
 module.exports = {
-  pushFeedback, osConfigured, pushProspect, getGivingLandscape };
+  pushFeedback, osConfigured, pushProspect, pushProspectLater, getGivingLandscape };
