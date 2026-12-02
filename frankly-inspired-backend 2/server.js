@@ -705,7 +705,7 @@ app.post('/api/admin/send-reminders', async (req, res) => {
   let sent = 0, failed = 0;
   try {
     for (const r of await dueReminders(50)) {
-      const mail = recheckReminderEmail({ toolName: TOOL_DISPLAY_NAMES[r.tool] || 'InstitutionalOS Health Index' });
+      const mail = recheckReminderEmail({ toolName: TOOL_DISPLAY_NAMES[r.tool] || 'Free Check-up' });
       const out = await resend.emails.send({ from: FROM_EMAIL, to: r.email, subject: mail.subject, html: mail.html }).catch((e) => ({ error: e }));
       if (out && out.error) { failed++; console.error('reminder send failed:', out.error); continue; }
       await deleteReminder({ id: r.id });
